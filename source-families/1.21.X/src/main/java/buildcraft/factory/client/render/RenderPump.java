@@ -28,6 +28,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 
@@ -184,6 +185,13 @@ public class RenderPump implements BCGeometryRenderer<TilePump>, LegacyLaserBloc
 	public boolean shouldRender(TilePump tile, Vec3 cameraPos) {
 		return true;
 	}
+
+    // The tube reaches down to the pumped/mined block: cull against the tile's box (block + tube length), not the
+    // renderer's default one-block box, or the tube vanishes whenever the machine block itself is off screen.
+    @Override
+    public AABB getRenderBoundingBox(TilePump tile) {
+        return tile.getRenderBoundingBox();
+    }
 
     public static void init() {
         //force the static block to run before texture stitching

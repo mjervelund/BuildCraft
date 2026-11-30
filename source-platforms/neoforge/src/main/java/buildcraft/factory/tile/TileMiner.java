@@ -290,7 +290,8 @@ public abstract class TileMiner extends TileBC_Neptune implements IDebuggable {
     // Rendering
     
     public AABB getRenderBoundingBox() {
-		return blockAABB.move(worldPosition).expandTowards(0, 1-currentLength, 0);
+		// The tube ends currentLength blocks below the machine's bottom face (RenderTube), so reach that far down.
+		return blockAABB.move(worldPosition).expandTowards(0, -Math.max(currentLength, lastLength), 0);
 	}
     public float getPercentFilledForRender() {
         float val = battery.getStored() / (float) battery.getCapacity();

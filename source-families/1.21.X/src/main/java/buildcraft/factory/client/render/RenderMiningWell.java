@@ -28,6 +28,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public class RenderMiningWell implements BCGeometryRenderer<TileMiningWell>, LegacyLaserBlockEntityRenderer<TileMiningWell> {
@@ -148,6 +149,13 @@ public class RenderMiningWell implements BCGeometryRenderer<TileMiningWell>, Leg
 	public boolean shouldRender(TileMiningWell p_173568_, Vec3 p_173569_) {
 		return true;
 	}
+
+    // The tube reaches down to the pumped/mined block: cull against the tile's box (block + tube length), not the
+    // renderer's default one-block box, or the tube vanishes whenever the machine block itself is off screen.
+    @Override
+    public AABB getRenderBoundingBox(TileMiningWell tile) {
+        return tile.getRenderBoundingBox();
+    }
 
 	public static void init() {}
 }
