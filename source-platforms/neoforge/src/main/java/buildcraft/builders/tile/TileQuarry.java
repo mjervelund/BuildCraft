@@ -514,11 +514,26 @@ public class TileQuarry extends TileBC_Neptune implements IDebuggable, IChunkLoa
 
     private boolean canMoveDownTo(BlockPos blockPos) {
         for (int y = miningBox.max().getY(); y > blockPos.getY(); y--) {
-            if (!canMoveThrough(VecUtil.replaceValue(blockPos, Axis.Y, y))) {
+            if (!canTubePassAbove(VecUtil.replaceValue(blockPos, Axis.Y, y))) {
                 return false;
             }
         }
         return true;
+    }
+
+    /**
+     * Whether a block above the target lets the drill tube reach further down. Besides the blocks the drill moves
+     * through, this includes blocks without a collision shape and without a standalone fluid: kelp, seagrass, grass and
+     * other plants. Plants regrow into layers the quarry has already cleared (kelp keeps growing underwater), and kelp
+     * growth fires no block-place game event, so treating them as a wall made the iterator skip every block below
+     * them for the rest of the dig. Viscous fluids (lava, oil) stay barriers: getStandaloneFluid() is not empty.
+     */
+    private boolean canTubePassAbove(BlockPos blockPos) {
+        if (canMoveThrough(blockPos)) {
+            return true;
+        }
+        BlockState state = level.getBlockState(blockPos);
+        return getStandaloneFluid(state) == Fluids.EMPTY && state.getCollisionShape(level, blockPos).isEmpty();
     }
 
     /**

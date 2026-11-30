@@ -1022,6 +1022,56 @@ public final class BuildCraftLogicGameTests {
         return engine;
     }
 
+    @GameTest(templateNamespace = BCLib.MODID, template = EMPTY_TEMPLATE, timeoutTicks = 20)
+    public static void quarryRegrownPlantsDoNotBlockTheColumnBelow(GameTestHelper helper) {
+        // mjervelund/modern-tekkit#13: kelp regrows into layers the quarry has already cleared. The iterator skipped
+        // every block below a plant (canMoveDownTo() == false) and kelp growth fires no block-place event to rewind
+        // it, so whole kelp columns were left unmined.
+        TileQuarry quarry = placeQuarry(helper, new BlockPos(0, 1, 0));
+        BlockPos sand = new BlockPos(2, 1, 2);
+        helper.setBlock(sand, Blocks.SAND.defaultBlockState());
+        helper.setBlock(sand.above(1), Blocks.KELP_PLANT.defaultBlockState());
+        helper.setBlock(sand.above(2), Blocks.KELP.defaultBlockState());
+        helper.setBlock(sand.above(3), Blocks.WATER.defaultBlockState());
+        BlockPos dirt = new BlockPos(4, 1, 4);
+        helper.setBlock(dirt, Blocks.DIRT.defaultBlockState());
+        helper.setBlock(dirt.above(1), Blocks.SEAGRASS.defaultBlockState());
+        helper.setBlock(dirt.above(2), Blocks.WATER.defaultBlockState());
+        BlockPos stone = new BlockPos(4, 1, 2);
+        helper.setBlock(stone, Blocks.STONE.defaultBlockState());
+        helper.setBlock(stone.above(1), Blocks.LAVA.defaultBlockState());
+        BlockPos slabbed = new BlockPos(2, 1, 4);
+        helper.setBlock(slabbed, Blocks.STONE.defaultBlockState());
+        helper.setBlock(slabbed.above(1), Blocks.OAK_SLAB.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true));
+
+        Box miningBox = (Box) readField(quarry, "miningBox");
+        try {
+            miningBox.setMin(helper.absolutePos(sand));
+            miningBox.setMax(helper.absolutePos(sand.above(3)));
+            require(helper, helper.getLevel().getBlockState(helper.absolutePos(sand.above(2))).is(Blocks.KELP),
+                "kelp fixture collapsed before the traversal check");
+            require(helper, invokeBoolean(quarry, "canMoveDownTo", helper.absolutePos(sand)),
+                "quarry cannot reach the block below a kelp column, so regrown kelp leaves the column unmined");
+            require(helper, invokeBoolean(quarry, "canMine", helper.absolutePos(sand.above(2))),
+                "quarry no longer mines kelp it reaches in its own layer");
+            miningBox.setMin(helper.absolutePos(dirt));
+            miningBox.setMax(helper.absolutePos(dirt.above(2)));
+            require(helper, invokeBoolean(quarry, "canMoveDownTo", helper.absolutePos(dirt)),
+                "quarry cannot reach the block below seagrass");
+            miningBox.setMin(helper.absolutePos(stone));
+            miningBox.setMax(helper.absolutePos(stone.above(1)));
+            require(helper, !invokeBoolean(quarry, "canMoveDownTo", helper.absolutePos(stone)),
+                "quarry mines below lava, which BC8 treats as a barrier");
+            miningBox.setMin(helper.absolutePos(slabbed));
+            miningBox.setMax(helper.absolutePos(slabbed.above(1)));
+            require(helper, !invokeBoolean(quarry, "canMoveDownTo", helper.absolutePos(slabbed)),
+                "quarry mines below a waterlogged solid block before mining that block");
+        } finally {
+            miningBox.reset();
+        }
+        helper.succeed();
+    }
+
     private static TileQuarry placeQuarry(GameTestHelper helper, BlockPos relativePos) {
         helper.setBlock(relativePos, BCBuildersBlocks.QUARRY.get().defaultBlockState());
         BlockEntity blockEntity = GameTestCompat.getBlockEntity(helper, relativePos);
