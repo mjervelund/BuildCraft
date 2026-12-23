@@ -140,6 +140,29 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
         return IDS;
     }
 
+    /**
+     * Drops the instructions of the old recipe map but keeps the recipes the player saved, bound to the current recipe of
+     * the same id. The first tick after a chunk load comes through here too, with the states just read from disk.
+     */
+    private boolean rebindSavedRecipes() {
+        Map<AssemblyInstruction, EnumAssemblyRecipeState> old = new TreeMap<>(recipesStates);
+        old.keySet().removeIf(instruction -> instruction.recipe instanceof ApiAssemblyRecipeAdapter);
+        old.keySet().forEach(recipesStates::remove);
+        old.forEach((instruction, state) -> {
+            if (state == EnumAssemblyRecipeState.POSSIBLE) return;
+            AssemblyInstruction current = lookupServerRecipe(instruction.recipeId.toString(), instruction.output);
+            // SAVED: the state loop below re-checks the inputs, and the output against the current recipe.
+            if (current != null) recipesStates.put(current, EnumAssemblyRecipeState.SAVED);
+        });
+        return !old.isEmpty();
+    }
+
+    /** False if the recipe, given the current inputs, makes something else than this saved output (changed by a reload). */
+    private boolean stillMakesOutput(AssemblyInstruction instruction) {
+        Set<ItemStack> outputs = instruction.recipe.getOutputs(inv);
+        return outputs.isEmpty() || outputs.stream().anyMatch(out -> ItemStack.matches(out, instruction.output));
+    }
+
     private void updateRecipes() {
         boolean changed = false;
         // The 1.21.1 downport uses the RecipeManager identity to detect datapack reloads.
@@ -149,8 +172,7 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
         if (lastVanillaRecipeManager != manager || lastVanillaRecipeMap != recipeMap) {
             lastVanillaRecipeManager = manager;
             lastVanillaRecipeMap = recipeMap;
-            changed |= recipesStates.entrySet().removeIf(entry ->
-                !(entry.getKey().recipe instanceof ApiAssemblyRecipeAdapter));
+            changed |= rebindSavedRecipes();
             isDirty = true;
         }
         long blacklistGeneration = RecipeBlacklist.generation();
@@ -234,6 +256,11 @@ public class TileAssemblyTable extends TileLaserTableBase implements MenuProvide
             } else {
                 if (enough) {
                     if (state == EnumAssemblyRecipeState.SAVED) {
+                        if (!stillMakesOutput(instruction)) {
+                            iterator.remove();
+                            changed = true;
+                            continue;
+                        }
                         state = EnumAssemblyRecipeState.SAVED_ENOUGH;
                     }
                 } else {
