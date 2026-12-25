@@ -3,6 +3,7 @@ package buildcraft.lib.platform.storage;
 import java.util.Objects;
 import java.util.function.Predicate;
 import net.minecraft.world.item.ItemStack;
+import buildcraft.lib.compat.transfer.IndexedFluidHandler;
 import buildcraft.lib.internal.core.IFluidHandlerAdv;
 import buildcraft.lib.internal.inventory.IItemHandlerFiltered;
 import net.neoforged.neoforge.items.IItemHandler;
@@ -49,7 +50,10 @@ public final class StorageAdapters {
     public static IFluidHandler toNativeFluids(FluidStorage<FluidStack> storage) {
         if (storage == null) return null;
         if (storage instanceof Fluids wrapped) return wrapped.storage;
-        if (storage instanceof FilteredFluidStorage<FluidStack> advanced) return new NativeFilteredFluids(advanced);
+        if (storage instanceof FilteredFluidStorage<FluidStack> advanced) {
+            return storage instanceof IndexedFluidHandler indexed
+                ? new NativeIndexedFluids(advanced, indexed) : new NativeFilteredFluids(advanced);
+        }
         return new NativeFluids(storage);
     }
     private static FluidAction action(boolean simulate) { return simulate ? FluidAction.SIMULATE : FluidAction.EXECUTE; }
@@ -144,9 +148,16 @@ public final class StorageAdapters {
         public FluidStack drain(FluidStack fluid, FluidAction action) { return storage.drain(fluid, action.simulate()); }
         public FluidStack drain(int amount, FluidAction action) { return storage.drain(amount, action.simulate()); }
     }
-    private static final class NativeFilteredFluids extends NativeFluids implements IFluidHandlerAdv {
+    private static class NativeFilteredFluids extends NativeFluids implements IFluidHandlerAdv {
         final FilteredFluidStorage<FluidStack> advanced;
         NativeFilteredFluids(FilteredFluidStorage<FluidStack> storage) { super(storage); advanced = storage; }
         public FluidStack drain(buildcraft.lib.internal.core.IFluidFilter filter, int amount, FluidAction action) { return advanced.drain(filter::matches, amount, action.simulate()); }
+    }
+    /** Several tanks: the transfer API names the tank, so the view must keep the storage's indexed operations. */
+    private static final class NativeIndexedFluids extends NativeFilteredFluids implements IndexedFluidHandler {
+        private final IndexedFluidHandler indexed;
+        NativeIndexedFluids(FilteredFluidStorage<FluidStack> storage, IndexedFluidHandler indexed) { super(storage); this.indexed = indexed; }
+        public int fillTank(int tank, FluidStack resource, FluidAction action) { return indexed.fillTank(tank, resource, action); }
+        public FluidStack drainTank(int tank, FluidStack resource, FluidAction action) { return indexed.drainTank(tank, resource, action); }
     }
 }
