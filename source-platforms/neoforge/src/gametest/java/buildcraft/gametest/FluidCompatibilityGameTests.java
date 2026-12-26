@@ -23,6 +23,15 @@ import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+//? if >=26.3 {
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+
+import buildcraft.builders.BCBuildersBlocks;
+//?}
+
 import buildcraft.api.v2.BuildCraftApi;
 import buildcraft.api.v2.BuildCraftServices;
 import buildcraft.api.v2.fluid.FluidVolume;
@@ -301,6 +310,37 @@ public final class FluidCompatibilityGameTests {
             "long potion did not prioritize its matching filtered side");
         helper.succeed();
     }
+
+    //? if >=26.3 {
+    @GameTest(templateNamespace = BCLib.MODID, template = EMPTY_TEMPLATE, timeoutTicks = 20)
+    public static void builderTanksTakeFluidThroughTheTransferApi(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(1, 1, 1);
+        helper.setBlock(pos, BCBuildersBlocks.BUILDER.get().defaultBlockState());
+        ResourceHandler<FluidResource> tanks = helper.getLevel().getCapability(
+            Capabilities.Fluid.BLOCK, helper.absolutePos(pos), Direction.UP);
+        require(helper, tanks != null && tanks.size() == 4, "builder does not expose its four tanks");
+        FluidResource water = FluidResource.of(Fluids.WATER);
+        try (Transaction tx = Transaction.openRoot()) {
+            require(helper, tanks.insert(water, FluidType.BUCKET_VOLUME, tx) == FluidType.BUCKET_VOLUME,
+                "builder refused a bucket of water");
+        }
+        require(helper, tanks.getAmountAsLong(0) == 0, "an aborted insert stayed in the builder");
+        try (Transaction tx = Transaction.openRoot()) {
+            require(helper, tanks.insert(2, water, FluidType.BUCKET_VOLUME, tx) == FluidType.BUCKET_VOLUME,
+                "the third tank refused a bucket of water");
+            tx.commit();
+        }
+        require(helper, tanks.getAmountAsLong(0) == 0 && tanks.getAmountAsLong(2) == FluidType.BUCKET_VOLUME,
+            "the water went to a different tank than the one named");
+        try (Transaction tx = Transaction.openRoot()) {
+            require(helper, tanks.extract(2, water, FluidType.BUCKET_VOLUME, tx) == FluidType.BUCKET_VOLUME,
+                "the third tank did not give the water back");
+            tx.commit();
+        }
+        require(helper, tanks.getAmountAsLong(2) == 0, "extracted water stayed in the third tank");
+        helper.succeed();
+    }
+    //?}
 
     private static PipeEventFluid.SideCheck sideCheck(PipeGameTestSupport.TestPipe pipe, PipeFlowFluids flow,
         FluidStack fluid) {
